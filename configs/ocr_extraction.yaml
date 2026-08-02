@@ -1,0 +1,151 @@
+# =========================================================
+# Elasticsearch indexing (used by scripts/ocr/index/run.py)
+# =========================================================
+elasticsearch:
+  host: "192.168.1.15"
+  port: 9200
+  scheme: "http"
+  index: "ocr_db"
+
+# Root folder of per-video OCR json files: <root>/<dataset>/<video_id>.json
+dataset:
+  root: "data/processed/ocr"
+
+# =========================================================
+# Mock data generation (used by scripts/ocr/mock_data.py)
+# =========================================================
+mock:
+  datasets:
+    - L21
+    - L22
+  videos_per_dataset: 5
+  keyframes_per_video: 100
+  min_texts_per_frame: 1
+  max_texts_per_frame: 15
+  seed: 42
+
+# =========================================================
+# Real OCR extraction (used by scripts/ocr/extract/run.py)
+# =========================================================
+extraction:
+  input_keyframes_root: "C:/Users/ASUS/event-retrieval-system/data/processed/keyframes_test_diverse_tuned"
+  output_root: "C:/Users/ASUS/event-retrieval-system/data/processed/ocr_test_diverse_tuned"
+
+  visualize_dir: "data/processed/ocr_visuals"
+  visualized: false
+
+  batch_size: 24
+  num_workers: 0
+  skip_existing: false
+
+  # "paddleocr" -> use PaddleOCR's own recognizer (fast, but NOT reliable
+  #                for Vietnamese diacritics).
+  # "vietocr"   -> PaddleOCR is used ONLY to detect text-region boxes;
+  #                each crop is recognized by VietOCR instead (supports
+  #                Vietnamese). Slower (no native batching in vietocr).
+  recognizer: "vietocr"
+
+  # PaddleOCR: text DETECTION model (and detector-only usage when
+  # recognizer == "vietocr"; text_recognition_model_name is still loaded
+  # because PaddleOCR() is a single combined pipeline, but its rec output
+  # is discarded in that mode).
+  model:
+    ocr_version: "PP-OCRv6"
+    text_detection_model_name: "PP-OCRv6_medium_det"
+    text_recognition_model_name: "PP-OCRv6_medium_rec"
+    use_doc_orientation_classify: false
+    use_doc_unwarping: false
+    use_textline_orientation: false
+    device: "gpu"
+
+    # --- Detection-tuning knobs (CHUA TEST, van dang null -- xem
+    # report_ocr_postprocess_pipeline.md / HANDOFF_addendum_2.md muc B.3) -
+    # Leave as `null` to keep PP-OCRv6_medium_det's own baked-in default
+    # (engine.py only overrides a knob when its value is not null).
+    text_det_thresh: null
+    text_det_box_thresh: null
+    text_det_unclip_ratio: 1.2
+    text_det_limit_side_len: 1280
+    text_det_limit_type: "min"
+
+  # VietOCR: text RECOGNITION model, only used when recognizer == "vietocr".
+  vietocr:
+    base_config: "vgg_seq2seq"
+    device: "cuda"
+    weights_path: null
+    beamsearch: false
+
+  # Hau xu ly (extract_ocr.py -> ExtractOCRPipeline._postprocess()).
+  #
+  # THU TU CHAY THAT (xem ocr_post_correction_plan.md + addendum):
+  #   Buoc 1: repetition_guard       -> loc Nhom 2 (lap vo nghia)
+  #   Buoc 2: confidence_reject      -> loc phan cuc thap cua Nhom 1
+  #   Buoc 3: post_correction        -> 2026-07-22: DA CODE XONG (Nhom 3),
+  #           xem post_ocr_correction.py + domain_vocab.py + regex_rules.py
+  #           + viet_dictionary.py. TAM THOI DE false O DAY -- xem ghi chu
+  #           duoi muc post_correction.
+  postprocess:
+    repetition_guard: true
+
+    repetition_guard_params:
+      min_repeat_hard: 5
+      min_repeat_soft: 3
+      soft_confidence_threshold: 0.5
+      exempt_numeric: true
+
+    confidence_reject: true
+    confidence_reject_threshold: 0.25
+
+    # ============================================================
+    # QUAN TRONG -- THU TU CHAY 2 GIAI DOAN (doc ky truoc khi bat true):
+    #
+    # Giai doan 1 (HIEN TAI, post_correction: false):
+    #   Chay extract_ocr.py voi co nay = false de tao JSON OCR "sach"
+    #   (da qua repetition_guard + confidence_reject, CHUA sua chinh ta).
+    #   Dung JSON nay lam input cho buoc build domain_vocab (muc
+    #   `domain_vocab` ben duoi). Ly do phai lam truoc, KHONG bat
+    #   post_correction cung luc:
+    #     1. domain_vocab.json chua ton tai o giai doan nay -- bat
+    #        post_correction som se chi chay luong 1+3, luong 2 la set
+    #        rong (vo nghia, tam thoi khong loi nhung khong co tac dung).
+    #     2. Quan trong hon: neu bat post_correction truoc, luong 1
+    #        (dictionary) co the "sua nham" chinh cac ten rieng/tu domain
+    #        ma domain_vocab dang co gang tim ra (vd ten chuong trinh la
+    #        -- bi doi thanh 1 tu tieng Viet gan giong nhung SAI). Ket qua
+    #        la domain_vocab se duoc build tren text DA BI SUA SAI, thay
+    #        vi text OCR goc that su lap lai -- pha hong chinh muc dich
+    #        cua luong 2 (bo tro doc lap cho loi cua luong 1).
+    #
+    # Giai doan 2 (SAU KHI co domain_vocab.json that): doi
+    #   post_correction: true, domain_vocab_path da tro dung file vua
+    #   build o Giai doan 1 -- luc nay ca 3 luong hoat dong day du.
+    # ============================================================
+    post_correction: true
+    post_correction_config:
+      # "merged" | "lexicon" (alias cu cua "merged", tuong thich nguoc) |
+      # "hunspell" | "combined". "merged" doc file vi_wordlist.txt -- DA LA
+      # ban gop Viet74K + hunspell-vi (74,165 tu, da loai trung, xem
+      # TIEN_DO_OCR.md 2026-07-22) nen KHONG can chon "combined"/"hunspell"
+      # (2 gia tri do goi spylls runtime, CHAM, khong khuyen nghi cho full
+      # dataset -- xem HUONG_DAN_OCR_POST_CORRECTION.md muc 5).
+      dictionary: "merged"
+      domain_vocab_path: "C:/Users/ASUS/event-retrieval-system/data/processed/domain_vocab.json"
+
+    # Cau hinh cho buoc BUILD domain_vocab (chay RIENG, 1 lan, qua lenh:
+    #   python -m src.ocr_extraction.pipeline.domain_vocab --config configs/ocr_extraction.yaml
+    # KHONG phai luc extract_ocr.py chay -- xem domain_vocab.py).
+    domain_vocab:
+      # Thu muc chua JSON OCR DA CHAY XONG Giai doan 1 (post_correction:
+      # false) -- CHINH LA output_root o tren, da xac nhan voi team.
+      ocr_root: "C:/Users/ASUS/event-retrieval-system/data/processed/ocr_test_diverse_tuned"
+      output: "C:/Users/ASUS/event-retrieval-system/data/processed/domain_vocab.json"
+      min_doc_freq_ratio: 0.0005
+      min_doc_freq_floor: 3
+
+    # true  -> output JSON thanh [boxes, texts, confidences] (3 phan tu).
+    #          SCHEMA CHANGE -- da bao leader la duoc, chi anh huong module
+    #          OCR (khong dung chung voi module khac), nhung van phai kiem
+    #          tra indexing_pipeline.py/schemas.py khong unpack cung 2
+    #          phan tu truoc khi bat that.
+    # false -> giu nguyen [boxes, texts] (2 phan tu) nhu cu.
+    save_confidences: true

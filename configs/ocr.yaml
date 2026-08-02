@@ -1,0 +1,21 @@
+# configs/ocr.yaml -- config cho tang RETRIEVAL (index/search OCR qua
+# Elasticsearch), doc boi src/retrieval/indexer/elasticsearch/ocr/factory.py
+# va src/retrieval/retriever/ocr_search/factory.py.
+#
+# (2026-07-24) File nay TRUOC DAY CHUA TON TAI (gap co san, phat hien khi
+# wire watermark_vocab_path -- factory.py mac dinh doc "configs/ocr.yaml"
+# nhung file chua duoc tao) -- day la ban DEV/LOCAL (khop
+# docker-compose.yaml o backend root: host=localhost, port=9200), KHONG
+# phai config production/leader that. Doi host/port khi ban giao cho leader
+# (xem TIEN_DO_OCR.md muc "Viec con treo").
+
+elasticsearch:
+  host: "localhost"
+  port: 9200
+  scheme: "http"
+  index: "ocr_index"
+
+# TUY CHON (2026-07-24, xem watermark_vocab.py) -- neu khong co file nay
+# hoac khong khai bao, SearchPipeline van chay binh thuong, chi khong loc
+# watermark token khoi tang ngram/fuzzy (hanh vi cu).
+watermark_vocab_path: "C:/Users/ASUS/event-retrieval-system/data/processed/watermark_vocab.json"
